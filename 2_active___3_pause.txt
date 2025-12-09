@@ -1,0 +1,113 @@
+// Реле
+const int relay1 = 2;     // Основне навантаження
+const int relay2 = 3;     // Додаткове навантаження
+const int relay3 = 4;     // Стартер генератора
+const int relay4 = 5;     // Двигун вперед (заслінка)
+const int relay5 = 6;     // Двигун назад (заслінка)
+
+// Час для мотору
+unsigned long motorForwardTime = 100;   // мс
+unsigned long motorBackwardTime = 100;  // мс
+
+// Тривалість фаз (у мілісекундах)
+const unsigned long ACTIVE_DURATION = 2UL * 60 * 60 * 1000;  // Активна фаза
+const unsigned long PAUSE_DURATION = 3UL * 60 * 60 * 1000;   // Пауза
+
+// Стан системи
+enum SystemState {
+  IDLE,
+  ACTIVE_CYCLE,
+  WAITING_ACTIVE_FINISH,
+  PAUSE
+};
+
+SystemState currentState = IDLE;
+unsigned long stateStartTime = 0;
+bool runCycleCompleted = false;
+
+void setup() {
+  Serial.begin(9600);
+
+  pinMode(relay1, OUTPUT);
+  pinMode(relay2, OUTPUT);
+  pinMode(relay3, OUTPUT);
+  pinMode(relay4, OUTPUT);
+  pinMode(relay5, OUTPUT);
+
+  allOff();
+  Serial.println("✅ Система готова");
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  switch (currentState) {
+    case IDLE:
+      digitalWrite(relay1, LOW);
+      digitalWrite(relay2, LOW);
+      Serial.println("✅ Реле 1 і 2 увімкнено (LOW)");
+      stateStartTime = now;
+      runCycleCompleted = false;
+      currentState = ACTIVE_CYCLE;
+      break;
+
+    case ACTIVE_CYCLE:
+      if (!runCycleCompleted) {
+        runCycleActions();
+        runCycleCompleted = true;
+      }
+      currentState = WAITING_ACTIVE_FINISH;
+      break;
+
+    case WAITING_ACTIVE_FINISH:
+      if (now - stateStartTime >= ACTIVE_DURATION) {
+        Serial.println("🛑 Активна фаза завершена. Вимикаємо все.");
+        allOff();
+        stateStartTime = now;
+        currentState = PAUSE;
+      }
+      break;
+
+    case PAUSE:
+      if (now - stateStartTime >= PAUSE_DURATION) {
+        Serial.println("⏰ Пауза завершена. Новий цикл.");
+        currentState = IDLE;
+      }
+      break;
+  }
+  delay(100);
+}
+
+void runCycleActions() {
+  Serial.println("🚀 Початок активного циклу");
+
+  // === Двигун вперед ===
+  digitalWrite(relay4, LOW);
+  delay(motorForwardTime);
+  digitalWrite(relay4, HIGH);
+  Serial.println("▶️ Двигун вперед");
+
+  // === Реле 3 (стартер) ===
+  digitalWrite(relay3, LOW);
+  Serial.println("🟡 Реле 3 увімкнено");
+  delay(1300);  // Через 1.3 сек — заслінка назад
+  Serial.println("⏪ Заслінка назад після 1.3 с");
+
+  // === Двигун назад ===
+  digitalWrite(relay5, LOW);
+  delay(motorBackwardTime);
+  digitalWrite(relay5, HIGH);
+  Serial.println("⏪ Двигун назад");
+
+  // === Вимикаємо реле 3 (стартер) ===
+  digitalWrite(relay3, HIGH);
+  Serial.println("🔻 Реле 3 вимкнено");
+}
+
+void allOff() {
+  digitalWrite(relay1, HIGH);
+  digitalWrite(relay2, HIGH);
+  digitalWrite(relay3, HIGH);
+  digitalWrite(relay4, HIGH);
+  digitalWrite(relay5, HIGH);
+}
